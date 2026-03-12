@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>봄날의 블로그 관리자</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Framer Motion -->
+    <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #FFF9F9;
+            margin: 0;
+            overflow-x: hidden;
+        }
+        h1 {
+            font-family: 'Gaegu', cursive;
+        }
+        .petal {
+            position: fixed;
+            background-color: #fed7e2; /* pink-200 */
+            border-radius: 100% 10% 100% 100%;
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0.6;
+            filter: blur(1px);
+        }
+        @keyframes fall {
+            0% { transform: translateY(-20px) rotate(0deg); opacity: 0; }
+            10% { opacity: 0.6; }
+            90% { opacity: 0.6; }
+            100% { transform: translateY(110vh) rotate(360deg); opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+        const { motion, AnimatePresence } = window.Motion;
+
+        // --- Lucide Icon Wrapper ---
+        const Icon = ({ name, className }) => {
+            const [iconHtml, setIconHtml] = useState('');
+            useEffect(() => {
+                if (window.lucide) {
+                    const icon = window.lucide.icons[name];
+                    if (icon) {
+                        setIconHtml(icon.toSvg({ class: className }));
+                    }
+                }
+            }, [name, className]);
+            return <span dangerouslySetInnerHTML={{ __html: iconHtml }} />;
+        };
+
+        // --- Constants ---
+        const BLOG_DATA = [
+            { id: 'blog1', name: '가나양말', completed: false, type: 'naver', idea: '' },
+            { id: 'blog2', name: '임창숙', completed: false, type: 'tistory', idea: '' },
+            { id: 'blog3', name: '김영호', completed: false, type: 'wordpress', idea: '' },
+        ];
+
+        const ENCOURAGEMENT_MESSAGES = [
+            "정말 대단해요! 꾸준함이 답이에요. 🌸",
+            "오늘도 한 걸음 더 성장했네요! ✨",
+            "당신의 글이 누군가에게 큰 힘이 될 거예요. 💖",
+            "멋진 포스팅 완료! 수고 많으셨어요. 🌼",
+            "봄바람처럼 기분 좋은 성취감이네요! 🌿",
+        ];
+
+        // --- Components ---
+        const Petal = ({ delay }) => {
+            const style = {
+                left: `${Math.random() * 100}vw`,
+                animationDelay: `${delay}s`,
+                animationDuration: `${5 + Math.random() * 5}s`,
+                width: '16px',
+                height: '16px',
+                animation: 'fall linear infinite'
+            };
+            return <div className="petal" style={style} />;
+        };
+
+        function App() {
+            const [blogs, setBlogs] = useState([]);
+            const [showToast, setShowToast] = useState(null);
+            const [daysLeft, setDaysLeft] = useState(0);
+
+            useEffect(() => {
+                const savedData = localStorage.getItem('blog_manager_data');
+                const lastReset = localStorage.getItem('blog_manager_last_reset');
+                
+                const now = new Date();
+                const currentMonday = new Date(now);
+                const day = currentMonday.getDay();
+                const diff = currentMonday.getDate() - day + (day === 0 ? -6 : 1);
+                currentMonday.setDate(diff);
+                currentMonday.setHours(0, 0, 0, 0);
+
+                const lastResetDate = lastReset ? new Date(lastReset) : null;
+
+                if (!lastResetDate || lastResetDate < currentMonday) {
+                    setBlogs(BLOG_DATA);
+                    localStorage.setItem('blog_manager_data', JSON.stringify(BLOG_DATA));
+                    localStorage.setItem('blog_manager_last_reset', currentMonday.toISOString());
+                } else if (savedData) {
+                    const parsed = JSON.parse(savedData);
+                    const updatedFromConfig = BLOG_DATA.map(configBlog => {
+                        const savedBlog = parsed.find(b => b.id === configBlog.id);
+                        return savedBlog ? { ...configBlog, completed: savedBlog.completed, idea: savedBlog.idea || '' } : configBlog;
+                    });
+                    setBlogs(updatedFromConfig);
+                } else {
+                    setBlogs(BLOG_DATA);
+                }
+
+                const nextMonday = new Date(currentMonday);
+                nextMonday.setDate(currentMonday.getDate() + 7);
+                const timeDiff = nextMonday.getTime() - now.getTime();
+                setDaysLeft(Math.ceil(timeDiff / (1000 * 3600 * 24)));
+            }, []);
+
+            const toggleBlog = (id) => {
+                const updatedBlogs = blogs.map(blog => {
+                    if (blog.id === id) {
+                        const newStatus = !blog.completed;
+                        if (newStatus) {
+                            const randomMsg = ENCOURAGEMENT_MESSAGES[Math.floor(Math.random() * ENCOURAGEMENT_MESSAGES.length)];
+                            setShowToast(randomMsg);
+                            setTimeout(() => setShowToast(null), 3000);
+                        }
+                        return { ...blog, completed: newStatus };
+                    }
+                    return blog;
+                });
+                setBlogs(updatedBlogs);
+                localStorage.setItem('blog_manager_data', JSON.stringify(updatedBlogs));
+            };
+
+            const updateIdea = (id, newIdea) => {
+                const updatedBlogs = blogs.map(blog => {
+                    if (blog.id === id) {
+                        return { ...blog, idea: newIdea };
+                    }
+                    return blog;
+                });
+                setBlogs(updatedBlogs);
+                localStorage.setItem('blog_manager_data', JSON.stringify(updatedBlogs));
+            };
+
+            const allCompleted = blogs.length > 0 && blogs.every(b => b.completed);
+
+            return (
+                <div className="min-h-screen relative overflow-hidden pb-20">
+                    {/* Background Petals */}
+                    {Array.from({ length: 20 }).map((_, i) => <Petal key={i} delay={i * 0.5} />)}
+
+                    <div className="max-w-md mx-auto px-6 py-12 relative z-10">
+                        {/* Header Section */}
+                        <motion.header 
+                            initial={{ opacity: 0, y: -20 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            className="text-center mb-12"
+                        >
+                            <div className="inline-flex items-center justify-center w-16 h-16 bg-pink-100 rounded-full mb-4 shadow-sm">
+                                <Icon name="flower-2" className="text-pink-400 w-8 h-8" />
+                            </div>
+                            <h1 className="text-3xl font-bold text-stone-800 mb-2 tracking-tight">
+                                봄날의 블로그 관리
+                            </h1>
+                            <p className="text-stone-500 text-sm flex items-center justify-center gap-2">
+                                <Icon name="calendar" className="w-4 h-4 text-green-400" />
+                                이번 주 마감까지 <span className="font-bold text-pink-500">{daysLeft}일</span> 남았습니다
+                            </p>
+                        </motion.header>
+
+                        {/* Blog List Section */}
+                        <div className="space-y-6">
+                            {blogs.map((blog, index) => (
+                                <motion.div
+                                    key={blog.id}
+                                    initial={{ opacity: 0, x: -20 }}
+                                    animate={{ opacity: 1, x: 0 }}
+                                    transition={{ delay: index * 0.1 }}
+                                    className={`
+                                        group p-5 rounded-3xl border-2 transition-all duration-300
+                                        ${blog.completed 
+                                            ? 'bg-white border-green-100 shadow-sm' 
+                                            : 'bg-white border-pink-50 shadow-md hover:shadow-lg'}
+                                    `}
+                                >
+                                    <div 
+                                        onClick={() => toggleBlog(blog.id)}
+                                        className="flex items-center justify-between cursor-pointer mb-4"
+                                    >
+                                        <div className="flex items-center gap-4">
+                                            <div className={`
+                                                w-12 h-12 rounded-2xl flex items-center justify-center transition-colors
+                                                ${blog.completed ? 'bg-green-50' : 'bg-pink-50'}
+                                            `}>
+                                                {blog.type === 'naver' && <span className="font-bold text-green-600">N</span>}
+                                                {blog.type === 'tistory' && <span className="font-bold text-orange-400">T</span>}
+                                                {blog.type === 'wordpress' && <span className="font-bold text-blue-400">W</span>}
+                                            </div>
+                                            <div>
+                                                <h3 className={`font-semibold text-lg ${blog.completed ? 'text-stone-400 line-through' : 'text-stone-700'}`}>
+                                                    {blog.name}
+                                                </h3>
+                                                <p className="text-xs text-stone-400">주 1회 포스팅</p>
+                                            </div>
+                                        </div>
+
+                                        <div className={`
+                                            w-8 h-8 rounded-full flex items-center justify-center transition-all
+                                            ${blog.completed ? 'bg-green-400 text-white' : 'bg-stone-50 text-stone-200 group-hover:text-pink-200'}
+                                        `}>
+                                            {blog.completed ? <Icon name="check-circle-2" className="w-5 h-5" /> : <Icon name="circle" className="w-5 h-5" />}
+                                        </div>
+                                    </div>
+
+                                    {/* Idea Memo Section */}
+                                    <div className="relative">
+                                        <div className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-300">
+                                            <Icon name="sparkles" className="w-3 h-3" />
+                                        </div>
+                                        <input
+                                            type="text"
+                                            placeholder="이번 주 글감 아이디어를 적어보세요..."
+                                            value={blog.idea || ''}
+                                            onChange={(e) => updateIdea(blog.id, e.target.value)}
+                                            onClick={(e) => e.stopPropagation()}
+                                            className="w-full pl-8 pr-4 py-2 bg-stone-50 border-none rounded-xl text-sm text-stone-600 placeholder:text-stone-300 focus:ring-2 focus:ring-pink-100 outline-none transition-all"
+                                        />
+                                    </div>
+                                </motion.div>
+                            ))}
+                        </div>
+
+                        {/* Weekly Progress Summary */}
+                        <motion.div 
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            transition={{ delay: 0.5 }}
+                            className="mt-12 p-6 bg-yellow-50 rounded-3xl border border-yellow-100 text-center"
+                        >
+                            <div className="flex justify-center gap-2 mb-3">
+                                {blogs.map((blog) => (
+                                    <div 
+                                        key={blog.id}
+                                        className={`w-3 h-3 rounded-full ${blog.completed ? 'bg-green-400' : 'bg-stone-200'}`}
+                                    />
+                                ))}
+                            </div>
+                            <p className="text-stone-600 text-sm font-medium">
+                                {allCompleted 
+                                    ? "이번 주 목표를 모두 달성했어요! 완벽한 봄날이네요 🌸" 
+                                    : `현재 ${blogs.filter(b => b.completed).length}/3 완료! 조금만 더 힘내세요 ✨`}
+                            </p>
+                        </motion.div>
+
+                        {/* Footer Info */}
+                        <footer className="mt-12 text-center text-stone-400 text-xs">
+                            <p>매주 월요일 새벽에 체크리스트가 초기화됩니다.</p>
+                            <div className="flex justify-center gap-4 mt-4">
+                                <Icon name="heart" className="w-4 h-4 text-pink-200" />
+                                <Icon name="sun" className="w-4 h-4 text-yellow-200" />
+                                <Icon name="sparkles" className="w-4 h-4 text-green-200" />
+                            </div>
+                        </footer>
+                    </div>
+
+                    {/* Encouragement Toast */}
+                    <AnimatePresence>
+                        {showToast && (
+                            <motion.div
+                                initial={{ opacity: 0, y: 50, scale: 0.9 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                exit={{ opacity: 0, y: 20, scale: 0.9 }}
+                                className="fixed bottom-10 left-1/2 -translate-x-1/2 z-50 px-6 py-4 bg-white rounded-2xl shadow-2xl border border-pink-100 flex items-center gap-3"
+                            >
+                                <div className="bg-pink-100 p-2 rounded-full">
+                                    <Icon name="sparkles" className="text-pink-500 w-5 h-5" />
+                                </div>
+                                <p className="text-stone-700 font-medium whitespace-nowrap">{showToast}</p>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
